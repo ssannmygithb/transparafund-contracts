@@ -1,0 +1,49 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_24-56594245c25ac4a0fe6327549fa44fda3051b9c7",
+  "solcVersion": "0.8.24",
+  "solcLongVersion": "0.8.24+commit.e11b9ed9",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.7.0"
+  },
+  "userSourceNameMap": {
+    "contracts/TransparaFund.sol": "project/contracts/TransparaFund.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "shanghai",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/TransparaFund.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.24;\r\n\r\ncontract TransparaFund {\r\n    address public admin; \r\n    uint256 public numCampaigns;\r\n\r\n    struct Proposal {\r\n        string description;\r\n        uint256 amount;\r\n        address payable recipient;\r\n        bool isCompleted;\r\n        uint256 approvalCount;\r\n        mapping(address => bool) hasVoted;\r\n    }\r\n\r\n    struct Campaign {\r\n        address manager;\r\n        string title;\r\n        uint256 targetAmount;\r\n        uint256 deadline;\r\n        uint256 totalCollected;\r\n        uint256 donorsCount;\r\n        mapping(address => uint256) donations;\r\n        uint256 numProposals;\r\n        mapping(uint256 => Proposal) proposals;\r\n    }\r\n\r\n    mapping(uint256 => Campaign) public campaigns;\r\n\r\n    // Ditambahkan modifier agar fungsi admin bisa terdeteksi dan digunakan\r\n    modifier onlyAdmin() {\r\n        require(msg.sender == admin, \"Hanya admin platform yang dapat melakukan ini\");\r\n        _;\r\n    }\r\n\r\n    // Constructor sekarang menerima parameter alamat secara eksplisit\r\n    constructor(address _initAdmin) {\r\n        require(_initAdmin != address(0), \"Alamat admin tidak boleh kosong\");\r\n        admin = _initAdmin; \r\n        numCampaigns = 0;\r\n    }\r\n\r\n    // Fungsi tambahan khusus admin untuk mengubah kepemilikan admin jika diperlukan\r\n    function ubahAdmin(address _newAdmin) public onlyAdmin {\r\n        require(_newAdmin != address(0), \"Alamat baru tidak valid\");\r\n        admin = _newAdmin;\r\n    }\r\n\r\n    // 1. Bebas Bikin Kampanye\r\n    function buatKampanye(string memory _title, uint256 _targetAmount, uint256 _durationInDays) public {\r\n        Campaign storage newCampaign = campaigns[numCampaigns++];\r\n        newCampaign.manager = msg.sender;\r\n        newCampaign.title = _title;\r\n        newCampaign.targetAmount = _targetAmount;\r\n        newCampaign.deadline = block.timestamp + (_durationInDays * 1 days);\r\n        newCampaign.totalCollected = 0;\r\n        newCampaign.donorsCount = 0;\r\n        newCampaign.numProposals = 0;\r\n    }\r\n\r\n    // 2. Uang Terkunci Aman\r\n    function donasi(uint256 _campaignId) public payable {\r\n        Campaign storage campaign = campaigns[_campaignId];\r\n        require(block.timestamp < campaign.deadline, \"Kampanye sudah berakhir\");\r\n        require(msg.value > 0, \"Donasi harus lebih dari 0\");\r\n\r\n        if (campaign.donations[msg.sender] == 0) {\r\n            campaign.donorsCount++;\r\n        }\r\n        \r\n        campaign.donations[msg.sender] += msg.value;\r\n        campaign.totalCollected += msg.value;\r\n    }\r\n\r\n    // 3. Sistem Voting Pencairan: Buat Proposal\r\n    function buatProposal(uint256 _campaignId, string memory _description, uint256 _amount, address payable _recipient) public {\r\n        Campaign storage campaign = campaigns[_campaignId];\r\n        require(msg.sender == campaign.manager, \"Hanya pengelola yang bisa membuat proposal\");\r\n        require(_amount <= campaign.totalCollected, \"Dana tidak mencukupi\");\r\n\r\n        Proposal storage newProposal = campaign.proposals[campaign.numProposals++];\r\n        newProposal.description = _description;\r\n        newProposal.amount = _amount;\r\n        newProposal.recipient = _recipient;\r\n        newProposal.isCompleted = false;\r\n        newProposal.approvalCount = 0;\r\n    }\r\n\r\n    // 3. Sistem Voting Pencairan: Setujui Proposal\r\n    function setujuiProposal(uint256 _campaignId, uint256 _proposalId) public {\r\n        Campaign storage campaign = campaigns[_campaignId];\r\n        Proposal storage proposal = campaign.proposals[_proposalId];\r\n\r\n        require(campaign.donations[msg.sender] > 0, \"Anda bukan donatur\");\r\n        require(!proposal.hasVoted[msg.sender], \"Anda sudah melakukan voting\");\r\n\r\n        proposal.hasVoted[msg.sender] = true;\r\n        proposal.approvalCount++;\r\n    }\r\n\r\n    // 4. Cair Hanya Jika Mayoritas Setuju (>50%)\r\n    function cairkanDana(uint256 _campaignId, uint256 _proposalId) public {\r\n        Campaign storage campaign = campaigns[_campaignId];\r\n        Proposal storage proposal = campaign.proposals[_proposalId];\r\n\r\n        require(msg.sender == campaign.manager, \"Hanya pengelola yang bisa mencairkan\");\r\n        require(!proposal.isCompleted, \"Proposal ini sudah dicairkan\");\r\n        require(proposal.approvalCount > (campaign.donorsCount / 2), \"Mayoritas donatur belum setuju\");\r\n\r\n        proposal.isCompleted = true;\r\n        (bool success, ) = proposal.recipient.call{value: proposal.amount}(\"\");\r\n        require(success, \"Gagal mengirimkan pencairan dana\");\r\n    }\r\n\r\n    // 5. Garansi Uang Kembali\r\n    function tarikKembaliDana(uint256 _campaignId) public {\r\n        Campaign storage campaign = campaigns[_campaignId];\r\n        \r\n        require(block.timestamp >= campaign.deadline, \"Kampanye belum berakhir\");\r\n        require(campaign.totalCollected < campaign.targetAmount, \"Target dana tercapai, tidak bisa refund\");\r\n        \r\n        uint256 donatedAmount = campaign.donations[msg.sender];\r\n        require(donatedAmount > 0, \"Anda tidak memiliki dana untuk ditarik\");\r\n\r\n        campaign.donations[msg.sender] = 0;\r\n        campaign.totalCollected -= donatedAmount;\r\n        campaign.donorsCount--;\r\n\r\n        (bool success, ) = payable(msg.sender).call{value: donatedAmount}(\"\");\r\n        require(success, \"Gagal mengembalikan dana refund\");\r\n    }\r\n}"
+      }
+    }
+  }
+}
