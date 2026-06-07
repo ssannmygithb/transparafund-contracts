@@ -130,4 +130,28 @@ contract TransparaFund {
         (bool success, ) = payable(msg.sender).call{value: donatedAmount}("");
         require(success, "Gagal mengembalikan dana refund");
     }
+
+    // 6. Fungsi Pembaca Detail Proposal untuk Frontend
+    function getProposal(uint256 _campaignId, uint256 _proposalId) 
+        public 
+        view 
+        returns (
+            string memory description,
+            uint256 amount,
+            address recipient,
+            bool isCompleted,
+            uint256 approvalCount
+        ) 
+    {
+        Campaign storage campaign = campaigns[_campaignId];
+        Proposal storage proposal = campaign.proposals[_proposalId];
+
+        return (
+            proposal.description,
+            proposal.amount,
+            proposal.recipient,
+            proposal.isCompleted,
+            proposal.approvalCount
+        );
+    }
 }
